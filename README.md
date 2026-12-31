@@ -15,6 +15,12 @@ A free Minecraft: Java Edition launcher for Windows, written in Rust. [Опис�
 - **Java.** Finds a suitable Java on the computer or installs Eclipse Temurin
 - **Import and export.** `.mrpack` files and MultiMC / Prism archives
 - **Account.** Microsoft sign-in, 3D skin preview, skins and capes
+- **Backups.** Worlds are backed up before launch and before mod updates, and an update of mods can be undone with one click
+- **Crash analysis.** Known causes are explained in plain words. If you add your own AI key, the log can be sent to that AI, only when you click
+- **Sharing.** A short code recreates an instance with the same version and Modrinth files
+- **Drag and drop.** Mods, packs, worlds, modpacks, skins and background pictures
+- **Your server.** Player count and a Join button on the home page
+- **Extras.** English and Russian interface, your own background, Discord status, updates from GitHub
 
 ![Instances](docs/builds.jpg)
 ![Modrinth](docs/modrinth.jpg)
@@ -30,7 +36,7 @@ A free Minecraft: Java Edition launcher for Windows, written in Rust. [Опис�
 
 ## Install
 
-1. Download `IslandMC-0.1.0.zip` from [Releases](../../releases)
+1. Download `IslandMC-0.2.0.zip` from [Releases](../../releases)
 2. Unpack it into its own folder and run `IslandMC.exe`. Keep `WebView2Loader.dll` next to it
 
 Windows 10 or 11, 64-bit, with [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (already part of Windows 11). The program is not code-signed, so Windows SmartScreen may show a warning. All data is stored in the `data` folder next to the program.
@@ -54,8 +60,6 @@ The result appears in `dist`. Tests: `.\cargo.ps1 test`.
 ## Not supported yet
 
 - CurseForge modpacks
-- Automatic updates of the launcher
-- Interface languages other than Russian
 
 ## License
 
