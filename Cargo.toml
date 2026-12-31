@@ -1,0 +1,30 @@
+[package]
+name = "sunlauncher"
+version = "0.1.0"
+edition = "2021"
+description = "IslandMC: лаунчер Minecraft на Rust и WebView2"
+
+[dependencies]
+webview2-com = "0.39.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+md-5 = "0.10"
+base64 = "0.22"
+
+[dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+strip = true
+[profile.dev.package."*"]
+opt-level = 2
+[patch.crates-io]
+windows-link = { path = "vendor/windows-link" }
