@@ -1,14 +1,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Лаунчер IslandMC: окно на Win32, интерфейс в WebView2, вся работа с диском и сетью здесь.
+mod ai;
 mod auth;
+mod backup;
 mod cmd;
+mod code;
+mod crash;
+mod discord;
+mod drop;
 mod java;
 mod launch;
 mod meta;
 mod nbt;
 mod net;
 mod pack;
+mod ping;
 mod store;
+mod undo;
+mod update;
 mod win;
 
 use serde_json::{json, Value};
@@ -17,7 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use std::sync::Mutex;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
-use windows::core::{w, BOOL, HSTRING, PCWSTR, PWSTR};
+use windows::core::{w, Interface, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
@@ -37,6 +46,8 @@ const WM_GAME: u32 = WM_APP + 1;
 static WND: AtomicIsize = AtomicIsize::new(0);
 /// Окно закрыли, пока шла игра: ждём её конца, чтобы записать время.
 static LEAVE: AtomicBool = AtomicBool::new(false);
+/// Новая версия уже на месте: закрываемся и открываем её.
+static AGAIN: AtomicBool = AtomicBool::new(false);
 static ARGS: Mutex<Vec<String>> = Mutex::new(vec![]);
 thread_local! {
     static WV: RefCell<Option<(ICoreWebView2Controller, ICoreWebView2, ICoreWebView2Environment)>> = const { RefCell::new(None) };
@@ -53,6 +64,10 @@ pub fn emit(v: Value) {
             drop(Box::from_raw(b));
         }
     }
+}
+pub fn restart() {
+    AGAIN.store(true, Relaxed);
+    unsafe { let _ = PostMessageW(Some(main_window()), WM_CLOSE, WPARAM(0), LPARAM(0)); }
 }
 pub fn game_on() {
     unsafe { let _ = PostMessageW(Some(main_window()), WM_GAME, WPARAM(1), LPARAM(0)); }
@@ -79,7 +94,7 @@ fn main() {
         let key = store::root().to_string_lossy().to_lowercase().bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
         let class = HSTRING::from(format!("SunLauncher_{key:x}"));
         // одна папка данных, одно окно: второй запуск передаёт ярлык первому
-        let _one = CreateMutexW(None, false, &HSTRING::from(format!("Local\\SunLauncher_{key:x}")));
+        let one = CreateMutexW(None, false, &HSTRING::from(format!("Local\\SunLauncher_{key:x}")));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             for _ in 0..60 {
                 if let Ok(h) = FindWindowW(&class, None) {
@@ -95,12 +110,13 @@ fn main() {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            fatal("Лаунчер уже запущен, но не отвечает. Закройте его в диспетчере задач и попробуйте снова.");
+            fatal(store::say("Лаунчер уже запущен, но не отвечает. Закройте его в диспетчере задач и попробуйте снова.", "The launcher is already running but does not respond. Close it in Task Manager and try again."));
         }
         if let Err(e) = std::fs::create_dir_all(store::root()) {
-            fatal(&format!("Не получается писать в папку лаунчера. Перенесите её туда, где есть доступ, например на диск D.\n{e}"));
+            fatal(&format!("{}\n{e}", store::say("Не получается писать в папку лаунчера. Перенесите её туда, где есть доступ, например на диск D.", "The launcher cannot write to its folder. Move it somewhere writable, for example to drive D.")));
         }
         store::load();
+        std::thread::spawn(update::clean);
         *ARGS.lock().unwrap() = args;
 
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap().into();
@@ -115,7 +131,7 @@ fn main() {
         if g(2) > 400 && g(3) > 300 && !windows::Win32::Graphics::Gdi::MonitorFromRect(&rc, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONULL).is_invalid() {
             (x, y, cw, ch) = (g(0), g(1), g(2), g(3));
         }
-        let h = CreateWindowExW(WINDOW_EX_STYLE(0), &class, &HSTRING::from(NAME), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, cw, ch, None, None, Some(inst), None).unwrap_or_else(|e| fatal(&format!("Не удалось создать окно: {e}")));
+        let h = CreateWindowExW(WINDOW_EX_STYLE(0), &class, &HSTRING::from(NAME), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, cw, ch, None, None, Some(inst), None).unwrap_or_else(|e| fatal(&format!("{}: {e}", store::say("Не удалось создать окно", "Could not create the window"))));
         WND.store(h.0 as isize, Relaxed);
         let on = BOOL(1);
         let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &on as *const _ as _, 4);
@@ -126,6 +142,14 @@ fn main() {
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             let _ = TranslateMessage(&m);
             DispatchMessageW(&m);
+        }
+        if AGAIN.load(Relaxed) {
+            if let Ok(h) = one { let _ = CloseHandle(h); }
+            if let Ok(p) = std::env::current_exe() {
+                if std::process::Command::new(&p).spawn().is_err() {
+                    fatal(store::say("Новая версия установлена. Откройте лаунчер снова.", "The new version is installed. Open the launcher again."));
+                }
+            }
         }
     }
 }
@@ -158,7 +182,7 @@ unsafe fn web(h: HWND) {
     opts.set_additional_browser_arguments(extra);
     opts.set_language("ru".into());
     let opts: ICoreWebView2EnvironmentOptions = opts.into();
-    let no = |e: &windows::core::Error| -> ! { fatal(&format!("Не запустился WebView2, на нём работает окно лаунчера. Он есть в Windows 11, а для Windows 10 ставится с сайта Microsoft.\n{e}")) };
+    let no = |e: &windows::core::Error| -> ! { fatal(&format!("{}\n{e}", store::say("Не запустился WebView2, на нём работает окно лаунчера. Он есть в Windows 11, а для Windows 10 ставится с сайта Microsoft.", "WebView2 did not start, and the launcher window needs it. Windows 11 has it, for Windows 10 install it from the Microsoft site."))) };
     let made = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |r, env| {
         let env = match (r, env) { (Ok(()), Some(e)) => e, (r, _) => no(&r.err().unwrap_or(E_POINTER.into())) };
         let e2 = env.clone();
@@ -201,6 +225,11 @@ unsafe fn ready(h: HWND, c: ICoreWebView2Controller, env: ICoreWebView2Environme
             return Ok(());
         }
         let Ok(v) = serde_json::from_str::<Value>(&text(|p| a.WebMessageAsJson(p))) else { return Ok(()) };
+        let mut v = v;
+        if v["c"] == "drop" {
+            // настоящие пути знает только WebView2, странице он их не показывает
+            v["a"] = json!(dropped(&a));
+        }
         std::thread::spawn(move || {
             let n = v["n"].clone();
             let r = std::panic::catch_unwind(|| cmd::run(v["c"].as_str().unwrap_or(""), &v["a"])).unwrap_or_else(|_| Err("Внутренняя ошибка лаунчера".into()));
@@ -230,6 +259,23 @@ unsafe fn ready(h: HWND, c: ICoreWebView2Controller, env: ICoreWebView2Environme
     fit(h);
     wv.Navigate(&HSTRING::from(HOST))
 }
+fn dropped(a: &ICoreWebView2WebMessageReceivedEventArgs) -> Vec<String> {
+    let mut v = vec![];
+    let _ = (|| -> windows::core::Result<()> {
+        unsafe {
+            let l = a.cast::<ICoreWebView2WebMessageReceivedEventArgs2>()?.AdditionalObjects()?;
+            let mut n = 0;
+            l.Count(&mut n)?;
+            for k in 0..n {
+                if let Ok(f) = l.GetValueAtIndex(k)?.cast::<ICoreWebView2File>() {
+                    v.push(text(|p| f.Path(p)));
+                }
+            }
+        }
+        Ok(())
+    })();
+    v
+}
 trait Cast2 {
     fn cast2(&self) -> windows::core::Result<ICoreWebView2Controller2>;
 }
@@ -252,6 +298,12 @@ fn serve(u: &str) -> (i32, &'static str, Vec<u8>) {
         }
         String::from_utf8_lossy(&o).into_owned()
     };
+    // имя берём из адреса: страница просит картинку раньше, чем сохранятся настройки
+    if let Some(f) = u.strip_prefix("bg/") {
+        if let Some(b) = store::leaf(f).ok().filter(|f| f.starts_with("background-")).and_then(|f| std::fs::read(store::root().join(f)).ok()) {
+            return (200, match f.rsplit('.').next() { Some("png") => "image/png", Some("webp") => "image/webp", _ => "image/jpeg" }, b);
+        }
+    }
     let p: Vec<&str> = u.split('/').collect();
     if let ["shot", id, f] = p[..] {
         let f = un(f);

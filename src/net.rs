@@ -53,16 +53,27 @@ fn session() -> Res<*mut core::ffi::c_void> {
 
 /// Запрос с чтением по мере прихода. `on` возвращает false, чтобы прервать.
 pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: &[u8], on: &mut dyn FnMut(u32, &[u8]) -> Res<()>) -> Res<u32> {
-    let rest = url.strip_prefix("https://").ok_or_else(|| format!("Адрес без https: {url}"))?;
+    request_for(method, url, headers, body, 30_000, on)
+}
+/// Без шифрования пускаем только на свой же компьютер: так работают местные ИИ.
+pub fn is_local(url: &str) -> bool {
+    url.strip_prefix("http://").map(|r| r.split('/').next().unwrap_or("")).is_some_and(|h| matches!(h.split(':').next(), Some("localhost" | "127.0.0.1")))
+}
+/// То же, но с своим сроком ожидания ответа в миллисекундах.
+pub fn request_for(method: &str, url: &str, headers: &[(&str, &str)], body: &[u8], wait: i32, on: &mut dyn FnMut(u32, &[u8]) -> Res<()>) -> Res<u32> {
+    let local = is_local(url);
+    let rest = url.strip_prefix(if local { "http://" } else { "https://" }).ok_or_else(|| format!("Адрес без https: {url}"))?;
     let (host, path) = rest.find('/').map_or((rest, "/"), |i| rest.split_at(i));
+    let (host, port) = match host.split_once(':') { Some((h, p)) => (h, p.parse::<u16>().map_err(|_| format!("Неправильный адрес: {url}"))?), None => (host, if local { 80 } else { 443 }) };
     if host.is_empty() || host.contains(['@', ':', '\\']) {
         return Err(format!("Неправильный адрес: {url}"));
     }
     let path = path.replace(' ', "%20");
     unsafe {
         let ok = |h: *mut core::ffi::c_void| if h.is_null() { Err(why()) } else { Ok(H(h)) };
-        let c = ok(WinHttpConnect(session()?, &HSTRING::from(host), 443, 0))?;
-        let r = ok(WinHttpOpenRequest(c.0, &HSTRING::from(method), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        let c = ok(WinHttpConnect(session()?, &HSTRING::from(host), port, 0))?;
+        let r = ok(WinHttpOpenRequest(c.0, &HSTRING::from(method), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), if local { WINHTTP_OPEN_REQUEST_FLAGS(0) } else { WINHTTP_FLAG_SECURE }))?;
+        WinHttpSetTimeouts(r.0, 10_000, 15_000, wait, wait).map_err(|_| why())?;
         let off = WINHTTP_DISABLE_COOKIES.to_ne_bytes();
         WinHttpSetOption(Some(r.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&off)).map_err(|_| why())?;
         let h: Vec<u16> = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect::<String>().encode_utf16().collect();
@@ -115,7 +126,7 @@ pub fn json(url: &str) -> Res<Value> {
     serde_json::from_slice(&get(url)?).map_err(|_| format!("{} прислал непонятный ответ", host(url)))
 }
 pub fn host(u: &str) -> &str {
-    u.strip_prefix("https://").unwrap_or(u).split('/').next().unwrap_or("")
+    u.strip_prefix("https://").or(u.strip_prefix("http://")).unwrap_or(u).split('/').next().unwrap_or("")
 }
 
 pub fn hex(b: &[u8]) -> String {

@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use windows::Win32::Foundation::{LocalFree, HLOCAL};
 use windows::Win32::Security::Cryptography::*;
 
-fn dpapi(b: &[u8], seal: bool) -> Option<Vec<u8>> {
+pub fn dpapi(b: &[u8], seal: bool) -> Option<Vec<u8>> {
     unsafe {
         let i = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut u8 };
         let mut o = CRYPT_INTEGER_BLOB::default();

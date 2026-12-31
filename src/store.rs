@@ -55,6 +55,18 @@ pub fn set_cfg(v: Value) -> Res<()> {
     }
     Ok(())
 }
+/// Подпись для окон Windows на языке интерфейса.
+pub fn say(ru: &'static str, eng: &'static str) -> &'static str {
+    if en() { eng } else { ru }
+}
+/// Язык интерфейса: выбранный или язык Windows.
+pub fn en() -> bool {
+    match settings()["Language"].as_str() {
+        Some("ru") => false,
+        Some("en") => true,
+        _ => !matches!(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff, 0x19 | 0x22 | 0x23 | 0x3f), // русский, украинский, белорусский, казахский
+    }
+}
 pub fn settings() -> Value {
     CFG.lock().unwrap()["set"].clone()
 }
@@ -314,6 +326,7 @@ pub fn scan(i: &Inst) -> Value {
     let tag = |v: Vec<Value>, d: &str| v.into_iter().map(|mut x| { x["dir"] = json!(d); x }).collect::<Vec<_>>();
     m["logs"] = json!([tag(files(&g.join("crash-reports"), &[".txt"]), "crash-reports"), tag(files(&g.join("logs"), &[".log", ".log.gz", ".txt"]), "logs")].concat());
     m["jars"] = json!(files(&i.dir.join("jarmods"), &[".jar", ".zip"]));
+    m["undo"] = crate::undo::last(i);
     m["ownjar"] = json!(i.dir.join("custom.jar").is_file());
     m
 }

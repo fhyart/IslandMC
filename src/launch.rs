@@ -301,6 +301,12 @@ fn go(i: &Inst, w: &Way, r: &Arc<Run>) -> Res<Option<Value>> {
         }
     };
 
+    if settings()["BackupLaunch"] != false {
+        say(0.97, "Копирую миры");
+        let n = crate::backup::all(i, "launch", &r.stop, &|t| r.say(t, "warn"));
+        if n > 0 { r.say(&format!("Сделаны копии миров: {n}"), "") }
+    }
+
     // команда
     let g = i.game();
     std::fs::create_dir_all(&g).map_err(|e| disk(&g, &e))?;
@@ -425,6 +431,7 @@ fn go(i: &Inst, w: &Way, r: &Arc<Run>) -> Res<Option<Value>> {
     let _ = store::update(i.id(), |m| m["last"] = json!(since));
     emit(json!({"ev": "run", "id": i.id(), "on": true, "last": since}));
     crate::game_on();
+    let _status = crate::discord::show(i, r.pid.load(Relaxed), since);
     let hide = if secret { token.clone() } else { String::new() };
     let r2 = r.clone();
     let h2 = hide.clone();

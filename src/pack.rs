@@ -124,7 +124,7 @@ pub fn import(p: &Path, name: &str, icon: &str, src: &Value, stop: &AtomicBool, 
     Err("В архиве не нашлось сборки. Подойдут .mrpack, MultiMC и Prism".into())
 }
 
-fn walk(d: &Path, f: &mut dyn FnMut(&Path) -> Res<()>) -> Res<()> {
+pub fn walk(d: &Path, f: &mut dyn FnMut(&Path) -> Res<()>) -> Res<()> {
     for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
         if e.file_type().is_ok_and(|t| t.is_symlink()) {
             continue;
