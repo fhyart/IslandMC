@@ -4,7 +4,7 @@ use std::{env, fs, path::PathBuf};
 const DLLS: &[&str] = &[
     "kernel32", "user32", "gdi32", "advapi32", "ole32", "oleaut32", "combase", "shell32", "shlwapi", "dwmapi",
     "comctl32", "uxtheme", "msimg32", "opengl32", "propsys", "shcore", "comdlg32", "ntdll", "userenv", "cfgmgr32",
-    "fontsub", "t2embed", "avrt", "urlmon", "cabinet", "imm32", "version", "wintrust", "bcrypt", "crypt32", "winhttp", "windowscodecs", "ktmw32", "txfw32", "clfsw32", "wofutil", "virtdisk", "netapi32",
+    "fontsub", "t2embed", "avrt", "urlmon", "cabinet", "imm32", "version", "wintrust", "bcrypt", "crypt32", "winhttp", "dnsapi", "windowscodecs", "ktmw32", "txfw32", "clfsw32", "wofutil", "virtdisk", "netapi32",
     "bcp47mrm", "normaliz", "elscore", "usp10", "icuuc", "icuin", "icu",
     "oledlg", "oleacc", "rtworkq", "windows.ui", "hlink", "shdocvw", "rpcrt4", "psapi", "gdiplus",
 ];
