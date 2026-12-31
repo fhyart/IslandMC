@@ -1,0 +1,13 @@
+[package]
+name = "windows-link"
+version = "0.2.1"
+edition = "2021"
+description = "Local replacement: links system DLLs directly (no dlltool/as needed)"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "windows_link"
+
+[build-dependencies]
+implib = "0.4"
+object = { version = "0.37", default-features = false, features = ["read_core", "pe", "std"] }
