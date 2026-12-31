@@ -1,0 +1,10 @@
+// node build.js : собирает всё в ../ui.html, этот файл вшивается в программу
+const fs = require('fs'), path = require('path'), d = __dirname, r = f => fs.readFileSync(path.join(d, f), 'utf8');
+const MODS = ['core.js', 'scene.js', 'dock.js', 'settings.js', 'builds.js', 'modrinth.js', 'account.js', 'app.js'], IMP = /^import \{([^}]*)\} from '\.\/([\w.]+)';$/gm, need = {};
+for (const m of MODS) for (const [, n, f] of r(m).matchAll(IMP)) (need[f] ||= new Set(), n.split(',').forEach(x => need[f].add(x.trim())));
+const js = MODS.map(m => { const t = r(m).replace(IMP, (_, n, f) => `const {${n}} = $m['${f}'];`).replace(/^(\s*)export /gm, '$1').replace(/; export /g, '; '); return m === 'app.js' ? t : `$m['${m}'] = (() => {\n${t}\nreturn { ${[...need[m] || []].join(', ')} };\n})();`; }).join('\n');
+const src = r('core.js'), P = n => new RegExp(`\\b${n}: '([^']+)'`).exec(src)[1], N = [['Главная', 'home'], ['Сборки', 'box'], ['Modrinth', 'puzzle'], ['Аккаунт', 'user'], ['Настройки', 'sliders']], one = ([n, i]) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P(i)}</svg><span>${n}</span>`;
+const dock = `<div class="set" role="tablist">${N.map(n => `<button class="it" role="tab" aria-label="${n[0]}">${one(n)}</button>`).join('')}</div><div class="set over" aria-hidden="true">${N.map(n => `<div class="it">${one(n)}</div>`).join('')}</div>`;
+const img = {}; for (const f of fs.readdirSync(path.join(d, 'img'))) if (/\.(jpg|png|webp)$/.test(f)) img[f.replace(/\.\w+$/, '')] = `data:image/${f.endsWith('jpg') ? 'jpeg' : f.split('.').pop()};base64,` + fs.readFileSync(path.join(d, 'img', f)).toString('base64');
+const out = r('index.html').replace('<link rel="stylesheet" href="style.css">', () => `<style>${r('style.css')}</style>`).replace('<!--DOCK-->', () => dock).replace('<!--DATA-->', () => `<script>window.IMG=${JSON.stringify(img)};window.CHIM=${r('img/chim.json')}</script>`).replace('<script type="module" src="app.js"></script>', () => `<script type="module">const $m = {};\n${js}</script>`);
+fs.writeFileSync(path.join(d, '..', 'ui.html'), out); console.log('готово', (out.length / 1048576).toFixed(1) + ' МБ');
