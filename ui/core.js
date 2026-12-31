@@ -1,7 +1,13 @@
 // Общее: элементы, значки, меню, окна, данные и связь с ядром
+import { EN, PL } from './en.js';
+// язык: исходный текст русский, словарь подставляется при выводе. {} в ключе ловит любое слово
+let eng = false; const seen = new Map(), esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RX = Object.entries(EN).filter(([k]) => k.includes('{}')).sort((a, b) => b[0].length - a[0].length).map(([k, v]) => [new RegExp('^' + k.split('{}').map(esc).join('([^]+?)') + '$'), v]);
+export const T = s => { if (!eng || typeof s !== 'string' || !/[а-яё]/i.test(s)) return s; let r = seen.get(s); if (r !== undefined) return r; const t = s.trim(); r = Object.hasOwn(EN, t) ? EN[t] : undefined; if (r === undefined) for (const [x, v] of RX) { const m = x.exec(t); if (m) { let k = 1; r = v.replace(/\{(\d?)\}/g, (_, n) => T(m[n ? +n : k++])); break; } } if (r === undefined) for (const d of [', ', ': ']) if (t.includes(d)) { const x = t.split(d).map(T).join(d); if (x !== t) { r = x; break; } } r = r === undefined ? s : s.replace(t, () => r); if (seen.size > 4000) seen.clear(); seen.set(s, r); return r; };
+export const raw = s => document.createTextNode(s), LOC = () => eng ? 'en-GB' : 'ru', isEn = () => eng;
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-export const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (v === false || v == null) continue; n === 'class' ? e.className = v : n.startsWith('on') ? e.addEventListener(n.slice(2), v) : n === 'value' ? e.value = v : e.setAttribute(n, v === true ? '' : v); } e.append(...k.flat(3).filter(x => x != null && x !== false)); return e; };
-export const plural = (n, a, b, c) => { const m = n % 100, d = n % 10; return n.toLocaleString('ru') + ' ' + (m > 10 && m < 15 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c); };
+export const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (v === false || v == null) continue; n === 'class' ? e.className = v : n.startsWith('on') ? e.addEventListener(n.slice(2), v) : n === 'value' ? e.value = v : e.setAttribute(n, v === true ? '' : n === 'title' || n === 'placeholder' || n === 'aria-label' ? T(v) : v); } e.append(...k.flat(3).filter(x => x != null && x !== false).map(T)); return e; };
+export const plural = (n, a, b, c) => { if (eng) return n.toLocaleString('en-GB') + ' ' + (PL[a] || [a, c])[n === 1 ? 0 : 1]; const m = n % 100, d = n % 10; return n.toLocaleString('ru') + ' ' + (m > 10 && m < 15 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c); };
 const P = {
   play: '<path d="M8 5.600v12.800a.8.8 0 0 0 1.200.7l10.400-6.400a.8.8 0 0 0 0-1.400L9.200 4.900a.8.8 0 0 0-1.200.7z"/>', stop: '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>',
   home: '<path d="M4 11l8-6.500 8 6.500v8a1 1 0 0 1-1 1h-4.500v-5.500h-5V20H5a1 1 0 0 1-1-1z"/>', box: '<path d="M12 3.500l7.500 4.200v8.600L12 20.500l-7.500-4.200V7.700zM4.800 7.900L12 12l7.200-4.100M12 12v8.200"/>',
@@ -22,7 +28,7 @@ export const field = (p, v, f, o = {}) => { const e = el('input', { type: o.type
 export const empty = (t, s, ...k) => el('div', { class: 'empty' }, el('b', {}, t), el('span', {}, s), k.length > 0 && el('div', { class: 'acts' }, k));
 
 // всплывающее
-let tt; export const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3600); };
+let tt; export const toast = t => { const e = $('#toast'); e.textContent = T(t); e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3600); };
 export const menu = (x, y, items) => { closeMenu(); const m = el('div', { class: 'menu', role: 'menu' }, items.map(i => i === '-' ? el('hr') : el('button', { role: 'menuitem', class: i[3] || '', onclick: () => { closeMenu(); i[2](); } }, ic(i[0]), i[1]))); document.body.append(m); const r = m.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px'; m.classList.add('on'); m.firstChild.focus({ preventScroll: true }); };
 export const closeMenu = () => $$('.menu').forEach(m => m.remove());
 export const under = (e, items) => { const r = e.currentTarget.getBoundingClientRect(); e.stopPropagation(); menu(r.left, r.bottom + 4, items); };
@@ -31,9 +37,10 @@ export const ask = (title, text, yes, f) => dialog(title, el('p', { class: 'soft
 export const prompt1 = (title, label, v, f) => { let x = v; const i = field(label, v, q => x = q), d = dialog(title, el('label', { class: 'fl' }, el('span', {}, label), i), [['Отмена', () => { }], ['Сохранить', () => x.trim() ? f(x.trim()) : false, 'pri']], { c: 'small' }); i.onkeydown = e => { if (e.key === 'Enter' && x.trim()) { f(x.trim()); d.close(); } }; i.select(); };
 
 // время
-export const ago = t => { if (!t) return 'ещё не запускалась'; const m = (Date.now() - t) / 6e4; return m < 2 ? 'только что' : m < 60 ? plural(Math.floor(m), 'минуту', 'минуты', 'минут') + ' назад' : m < 1440 ? plural(Math.floor(m / 60), 'час', 'часа', 'часов') + ' назад' : m < 2880 ? 'вчера' : m < 43200 ? plural(Math.floor(m / 1440), 'день', 'дня', 'дней') + ' назад' : new Date(t).toLocaleDateString('ru'); };
-export const spent = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return S.set.ShowGameTimeHours ? (s / 3600).toFixed(1).replace('.', ',') + ' ч' : h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
-export const kilo = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс.' : String(n), size = b => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' МБ' : Math.ceil(b / 1024) + ' КБ';
+export const ago = t => { if (!t) return 'ещё не запускалась'; const m = (Date.now() - t) / 6e4; return m < 2 ? 'только что' : m < 60 ? plural(Math.floor(m), 'минуту', 'минуты', 'минут') + ' назад' : m < 1440 ? plural(Math.floor(m / 60), 'час', 'часа', 'часов') + ' назад' : m < 2880 ? 'вчера' : m < 43200 ? plural(Math.floor(m / 1440), 'день', 'дня', 'дней') + ' назад' : new Date(t).toLocaleDateString(LOC()); };
+const comma = s => eng ? s : s.replace('.', ',');
+export const spent = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return S.set.ShowGameTimeHours ? comma((s / 3600).toFixed(1)) + ' ч' : h ? `${h} ч${m ? ` ${m} мин` : ''}` : `${m} мин`; };
+export const kilo = n => n >= 1e6 ? comma((n / 1e6).toFixed(1)) + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс.' : String(n), size = b => b > 1048576 ? comma((b / 1048576).toFixed(1)) + ' МБ' : Math.ceil(b / 1024) + ' КБ';
 
 // значки сборок: острова и свои кубики
 const cube = (top, side, dots) => { const c = el('canvas'); c.width = c.height = 40; const x = c.getContext('2d'), R = (i, j) => { const n = Math.sin(i * 12.9 + j * 78.2 + top.length + side.charCodeAt(2)) * 43758.5; return n - Math.floor(n); }; const px = (a, b, f, k) => { x.fillStyle = f; x.fillRect(a, b, 1, 1); x.fillStyle = `rgba(0,0,0,${k})`; x.fillRect(a, b, 1, 1); };
@@ -42,17 +49,19 @@ export const ICONS = { ...Object.fromEntries(['snow', 'tech', 'vanilla', 'magic'
 export const pic = (k, s = 48) => el('img', { class: 'pic' + (window.IMG['i_' + k] ? '' : ' px'), src: ICONS[k] || k, width: s, height: s, alt: '', draggable: 'false' });
 
 // настройки по MultiMC: ключи те же, что в его файле
-export const DEF = { InstanceDir: 'instances', CentralModsDir: 'mods', IconsDir: 'icons', SkinsDir: 'skins', JavaDir: 'java', JsonEditor: '', Language: 'ru', DefaultInstanceIcon: 'grass', InstSortMode: 'Name', InstanceIconSize: 64, ConfirmLogClear: true,
+export const DEF = { InstanceDir: 'instances', CentralModsDir: 'mods', IconsDir: 'icons', SkinsDir: 'skins', JavaDir: 'java', JsonEditor: '', Language: 'auto', UpdateCheck: true, BackupLaunch: true, BackupMods: true, BackupKeep: 3, AiUrl: '', AiModel: '', AiOk: '', DiscordOn: true, DiscordName: true, DiscordId: '', SrvOn: true, SrvName: 'SunShine', SrvAddr: '', SrvInst: '', SrvVer: '', SrvLoader: 'fabric', bgKind: 'village', bgPic: '', bgLights: 'on', bgAurora: true, DefaultInstanceIcon: 'grass', InstSortMode: 'Name', InstanceIconSize: 64, ConfirmLogClear: true,
   ConsoleFont: 'Cascadia Mono', ConsoleFontSize: 12, ConsoleMaxLines: 100000, ConsoleOverflowStop: true, ShowConsole: false, AutoCloseConsole: false, ShowConsoleOnError: true, LogPrePostOutput: true, LaunchMaximized: false, MinecraftWinWidth: 854, MinecraftWinHeight: 480,
   ProxyType: 'Default', ProxyAddr: '127.0.0.1', ProxyPort: 8080, MinMemAlloc: 512, MaxMemAlloc: 4096, PermGen: 128, JavaPath: '', JvmArgs: '', JavaAuto: true, ShowGameTime: true, ShowGlobalGameTime: true, RecordGameTime: true, ShowGameTimeHours: false, LastOfflinePlayerName: 'Player', MSAClientID: '',
   WrapperCommand: '', PreLaunchCommand: '', PostExitCommand: '', JProfilerPath: '', JProfilerPort: 42042, JVisualVMPath: '', MCEditPath: '', bgMotion: !matchMedia('(prefers-reduced-motion: reduce)').matches, bgSnow: true, bgEco: false, bgMono: false, glass: 46, HideInGame: true };
 const META = ['name', 'ver', 'loader', 'lver', 'group', 'icon', 'fav', 'notes', 'own', 'set', 'pack'], pickM = i => Object.fromEntries(META.filter(k => i[k] !== undefined).map(k => [k, i[k]]));
-export const S = { set: { ...DEF }, sel: '', groups: {}, inst: [], javas: null, acc: [], cur: '', skins: [], skin: 0, slim: false, cape: '', owned: false, ram: 16384, ver: '' };
+export const S = { set: { ...DEF }, sel: '', groups: {}, inst: [], javas: null, acc: [], cur: '', skins: [], skin: 0, slim: false, cape: '', owned: false, ram: 16384, ver: '', ai: {}, discord: false, upd: null };
 
 // связь с ядром: просьба уходит с номером, ответ приходит с ним же
 const wait = new Map(); let nn = 0; const port = window.chrome?.webview;
 port?.addEventListener('message', ({ data: d }) => { if (d.n != null) { const w = wait.get(d.n); wait.delete(d.n); if (w) 'e' in d ? w[1](new Error(d.e)) : w[0](d.r); } else emit('@' + d.ev, d); });
 export const call = (c, a = {}) => new Promise((y, n) => { if (!port) return n(new Error('Интерфейс открыт без лаунчера')); wait.set(++nn, [y, n]); port.postMessage({ n: nn, c, a }); });
+// вместе с просьбой уходят сами файлы: путь к ним узнает только ядро
+export const callFiles = f => new Promise((y, n) => { if (!port?.postMessageWithAdditionalObjects) return n(new Error('Обновите WebView2, чтобы перетаскивать файлы')); wait.set(++nn, [y, n]); port.postMessageWithAdditionalObjects({ n: nn, c: 'drop', a: null }, f); });
 const sent = new Map(); let sv, chain = Promise.resolve(), was = '';
 const push = async () => { const cfg = { set: S.set, sel: S.sel, groups: S.groups, acc: S.acc.filter(a => a.type === 'offline'), cur: S.cur, skins: S.skins, skin: S.skin, slim: S.slim, cape: S.cape }, j = JSON.stringify(cfg); if (j !== was) { await call('cfg', { cfg }); was = j; } for (const i of S.inst) { const m = pickM(i), k = JSON.stringify(m); if (sent.get(i.id) !== k) { await call('inst', { id: i.id, meta: m }); sent.set(i.id, k); } } };
 export const flush = () => { clearTimeout(sv); return chain = chain.then(push).catch(e => toast('Не сохранилось: ' + e.message)); };
@@ -61,7 +70,7 @@ export const save = () => { clearTimeout(sv); sv = setTimeout(flush, 150); };
 export const take1 = x => { if (!x?.id) return x; let i = S.inst.find(y => y.id === x.id); if (i) Object.assign(i, x); else S.inst.push(i = { log: [], ...x }); sent.set(i.id, JSON.stringify(pickM(i))); return i; };
 export const act = async (c, a = {}) => { await flush(); const r = await call(c, a); return r?.id && r.meta === undefined && r.worlds ? take1(r) : r; };
 export const tell = e => toast(e.message || String(e)), openDir = (what, i) => act('open', { id: i?.id || '', what }).catch(tell);
-export const boot = async () => { const b = await call('boot'), c = b.cfg || {}; S.set = { ...DEF, ...c.set }; for (const k of ['sel', 'groups', 'cur', 'skins', 'skin', 'slim', 'cape']) if (c[k] != null) S[k] = c[k]; S.acc = [...(c.acc || []), ...b.acc]; S.owned = b.owned; S.ram = b.ram; S.ver = b.ver; b.inst.forEach(take1); if (!S.inst.some(i => i.id === S.sel)) S.sel = S.inst[0]?.id || ''; if (!S.acc.some(a => a.id === S.cur)) S.cur = S.acc[0]?.id || ''; return b; };
+export const boot = async () => { const b = await call('boot'), c = b.cfg || {}; S.set = { ...DEF, ...c.set }; for (const k of ['sel', 'groups', 'cur', 'skins', 'skin', 'slim', 'cape']) if (c[k] != null) S[k] = c[k]; S.acc = [...(c.acc || []), ...b.acc]; S.owned = b.owned; S.ram = b.ram; S.ver = b.ver; S.ai = b.ai; S.discord = b.discord; eng = b.en; document.documentElement.lang = eng ? 'en' : 'ru'; b.inst.forEach(take1); if (!S.inst.some(i => i.id === S.sel)) S.sel = S.inst[0]?.id || ''; if (!S.acc.some(a => a.id === S.cur)) S.cur = S.acc[0]?.id || ''; return b; };
 export const relist = async () => { const L = await act('list'); S.inst = []; sent.clear(); L.forEach(take1); if (!inst(S.sel)) S.sel = S.inst[0]?.id || ''; emit('inst'); };
 export const LN = { '': 'Без загрузчика', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', liteloader: 'LiteLoader' }, inst = id => S.inst.find(i => i.id === id), verOf = i => i.ver + (i.loader ? ', ' + LN[i.loader] : ''), recent = () => S.inst.filter(i => i.last).sort((a, b) => b.last - a.last);
 export const bus = new EventTarget(), emit = (n, d) => bus.dispatchEvent(new CustomEvent(n, { detail: d })), on = (n, f) => bus.addEventListener(n, e => f(e.detail)), go = n => emit('go', n);

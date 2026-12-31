@@ -1,6 +1,6 @@
 // node build.js : собирает всё в ../ui.html, этот файл вшивается в программу
 const fs = require('fs'), path = require('path'), d = __dirname, r = f => fs.readFileSync(path.join(d, f), 'utf8');
-const MODS = ['core.js', 'scene.js', 'dock.js', 'settings.js', 'builds.js', 'modrinth.js', 'account.js', 'app.js'], IMP = /^import \{([^}]*)\} from '\.\/([\w.]+)';$/gm, need = {};
+const MODS = ['en.js', 'core.js', 'scene.js', 'dock.js', 'settings.js', 'builds.js', 'modrinth.js', 'account.js', 'extra.js', 'app.js'], IMP = /^import \{([^}]*)\} from '\.\/([\w.]+)';$/gm, need = {};
 for (const m of MODS) for (const [, n, f] of r(m).matchAll(IMP)) (need[f] ||= new Set(), n.split(',').forEach(x => need[f].add(x.trim())));
 const js = MODS.map(m => { const t = r(m).replace(IMP, (_, n, f) => `const {${n}} = $m['${f}'];`).replace(/^(\s*)export /gm, '$1').replace(/; export /g, '; '); return m === 'app.js' ? t : `$m['${m}'] = (() => {\n${t}\nreturn { ${[...need[m] || []].join(', ')} };\n})();`; }).join('\n');
 const src = r('core.js'), P = n => new RegExp(`\\b${n}: '([^']+)'`).exec(src)[1], N = [['Главная', 'home'], ['Сборки', 'box'], ['Modrinth', 'puzzle'], ['Аккаунт', 'user'], ['Настройки', 'sliders']], one = ([n, i]) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P(i)}</svg><span>${n}</span>`;

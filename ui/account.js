@@ -1,5 +1,5 @@
 // Аккаунт: 3D-скин в настоящей раскладке 64×64, плащи, вход Microsoft
-import { $, $$, el, ic, btn, icon, sw, seg, field, empty, toast, dialog, ask, prompt1, S, save, emit, on, act, call, tell } from './core.js';
+import { $, $$, el, ic, btn, icon, sw, seg, field, empty, toast, dialog, ask, prompt1, S, save, emit, on, act, call, tell, T } from './core.js';
 const cv = (w, h) => { const c = el('canvas'); c.width = w; c.height = h; return c; }, noise = (i, j) => { const n = Math.sin(i * 91.7 + j * 47.3) * 43758.5; return n - Math.floor(n); };
 const SK = [{ name: 'Зимний свитер', hair: '#5a3522', skin: '#cf9a78', eye: '#2f5f8f', top: '#a03a35', trim: '#eef0ea', leg: '#34415c', boot: '#3a2a20' }, { name: 'Кузнец', hair: '#2b2624', skin: '#b98563', eye: '#54402a', top: '#5b5f66', trim: '#8a5a33', leg: '#3d3a38', boot: '#232120' }, { name: 'Лесник', hair: '#b5702f', skin: '#dcae8c', eye: '#3c7048', top: '#3f6b48', trim: '#c7a35c', leg: '#5a4632', boot: '#33271c' }, { name: 'Ночной дозор', hair: '#d9dde6', skin: '#c8a690', eye: '#6a5fa8', top: '#262e47', trim: '#8f9cc4', leg: '#1b2133', boot: '#11151f' }];
 // где на листе лежит каждая грань коробки
@@ -25,7 +25,7 @@ export const wakeSkin = () => { if (walk) spin(); };
 const curS = () => tryS ?? S.skin, curC = () => tryC ?? capeNow(), capeSrc = n => capesOf().find(c => c[0] === n)?.[1];
 const paint = () => { const s = skins()[curS()] || BASE[0]; $('.stand .m')?.replaceChildren(model({ ...s, slim: S.slim }, capeSrc(curC()))); pose(); };
 export const headOf = src => el('span', { class: 'face', style: `background-image:url(${src})` });
-const me = () => $('.me').replaceChildren(headOf(skin().src), S.acc.find(a => a.id === S.cur)?.name || 'Войти');
+const me = () => $('.me').replaceChildren(headOf(skin().src), S.acc.find(a => a.id === S.cur)?.name || T('Войти'));
 let tab = 'skin';
 const TY = { offline: 'без входа', msa: 'Microsoft' }, cur = () => S.acc.find(a => a.id === S.cur), isMs = () => cur()?.type === 'msa', TX = new Map();
 // картинки плащей и скина аккаунта приходят с сервера Mojang через ядро
